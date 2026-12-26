@@ -3,8 +3,7 @@ import express from 'express';
 import axios from 'axios';
 import cors from 'cors';
 import { fileURLToPath } from 'url';
-import fs from 'fs';
-import crypto from 'crypto';
+import { createPageRenderer } from './render-page.mjs';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -45,27 +44,7 @@ app.use((req, res, next) => {
   next();
 });
 
-function sha256Hash(input) {
-  return new Promise((resolve) => {
-    const hash = crypto.createHash('sha256');
-    hash.update(input);
-    resolve(hash.digest('hex'));
-  });
-}
-
-async function renderPage(filePath, password) {
-  let content = fs.readFileSync(filePath, 'utf8');
-  if (password !== '') {
-    const sha256 = await sha256Hash(password);
-    content = content.replace('{{PASSWORD}}', sha256);
-  }
-  // 添加ADMINPASSWORD注入
-  if (config.adminpassword !== '') {
-      const adminSha256 = await sha256Hash(config.adminpassword);
-      content = content.replace('{{ADMINPASSWORD}}', adminSha256);
-  } 
-  return content;
-}
+const renderPage = createPageRenderer(config);
 
 app.get(['/', '/index.html', '/player.html'], async (req, res) => {
   try {
@@ -79,7 +58,7 @@ app.get(['/', '/index.html', '/player.html'], async (req, res) => {
         break;
     }
     
-    const content = await renderPage(filePath, config.password);
+    const content = await renderPage(filePath);
     res.send(content);
   } catch (error) {
     console.error('页面渲染错误:', error);
@@ -90,7 +69,7 @@ app.get(['/', '/index.html', '/player.html'], async (req, res) => {
 app.get('/s=:keyword', async (req, res) => {
   try {
     const filePath = path.join(__dirname, 'index.html');
-    const content = await renderPage(filePath, config.password);
+    const content = await renderPage(filePath);
     res.send(content);
   } catch (error) {
     console.error('搜索页面渲染错误:', error);
