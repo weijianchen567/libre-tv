@@ -3,8 +3,7 @@ import express from 'express';
 import axios from 'axios';
 import cors from 'cors';
 import { fileURLToPath } from 'url';
-import fs from 'fs';
-import crypto from 'crypto';
+import { createPageRenderer } from './render-page.mjs';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -45,32 +44,7 @@ app.use((req, res, next) => {
   next();
 });
 
-// ⚡ Bolt Optimization: Use synchronous crypto without Promise overhead and compute config hashes at startup
-function sha256Hash(input) {
-  const hash = crypto.createHash('sha256');
-  hash.update(input);
-  return hash.digest('hex');
-}
-
-// ⚡ Bolt Optimization: Pre-calculate static configuration hashes to avoid recalculating on every request
-const precalculatedPasswordHash = config.password !== '' ? sha256Hash(config.password) : '';
-const precalculatedAdminPasswordHash = config.adminpassword !== '' ? sha256Hash(config.adminpassword) : '';
-
-async function renderPage(filePath, password) {
-  // ⚡ Bolt Optimization: Use asynchronous file read to prevent blocking the event loop
-  let content = await fs.promises.readFile(filePath, 'utf8');
-  if (password !== '') {
-    // Use precalculated hash if possible, otherwise calculate on the fly
-    const sha256 = password === config.password ? precalculatedPasswordHash : sha256Hash(password);
-    content = content.replace('{{PASSWORD}}', sha256);
-  }
-  // 添加ADMINPASSWORD注入
-  if (config.adminpassword !== '') {
-      const adminSha256 = precalculatedAdminPasswordHash;
-      content = content.replace('{{ADMINPASSWORD}}', adminSha256);
-  } 
-  return content;
-}
+const renderPage = createPageRenderer(config);
 
 app.get(['/', '/index.html', '/player.html'], async (req, res) => {
   try {
@@ -84,7 +58,7 @@ app.get(['/', '/index.html', '/player.html'], async (req, res) => {
         break;
     }
     
-    const content = await renderPage(filePath, config.password);
+    const content = await renderPage(filePath);
     res.send(content);
   } catch (error) {
     console.error('页面渲染错误:', error);
@@ -95,7 +69,7 @@ app.get(['/', '/index.html', '/player.html'], async (req, res) => {
 app.get('/s=:keyword', async (req, res) => {
   try {
     const filePath = path.join(__dirname, 'index.html');
-    const content = await renderPage(filePath, config.password);
+    const content = await renderPage(filePath);
     res.send(content);
   } catch (error) {
     console.error('搜索页面渲染错误:', error);
